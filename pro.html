@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaStock - Inventory & Billing</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for a modern, clean look */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f9;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            padding: 24px;
+        }
+        .btn-primary {
+            background-color: #0d9488; /* Teal */
+            transition: all 0.2s;
+        }
+        .btn-primary:hover {
+            background-color: #0f766e;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .input-style {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 8px 12px;
+            width: 100%;
+            transition: border-color 0.2s;
+        }
+        .input-style:focus {
+            outline: none;
+            border-color: #0d9488;
+        }
+        .inventory-item:hover {
+            background-color: #f0fdfa; /* Light teal background */
+        }
+        .expired {
+            background-color: #fee2e2; /* Red-100 */
+        }
+        .low-stock {
+            background-color: #fffbeb; /* Yellow-100 */
+        }
+        .stock-btn {
+            @apply px-2 py-1 text-white text-lg font-bold rounded-full shadow-md transition-colors duration-150;
+        }
+        .cart-item-actions button {
+            @apply text-xs px-2 py-0.5 rounded transition-colors;
+        }
+        .suggestion-item {
+            @apply p-2 cursor-pointer hover:bg-teal-100 transition-colors border-b border-gray-100 text-sm;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+
+    <!-- Header -->
+    <header class="mb-8 text-center">
+        <h1 class="text-4xl font-extrabold text-teal-700">PharmaStock Pro</h1>
+        <p class="text-gray-500">Modern Inventory and Billing Management</p>
+        <p id="auth-status" class="text-sm mt-1 text-red-600 font-bold"></p>
+    </header>
+
+    <div id="main-app" class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        <!-- 1. Inventory Management (Left Column) -->
+        <div class="lg:col-span-2 space-y-8">
+            <!-- Add New Drug Batch Form -->
+            <div class="card">
+                <h2 class="text-2xl font-semibold mb-4 text-teal-700">Add New Drug Batch</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <input type="text" id="drug-name" placeholder="Drug Name (e.g., Paracetamol / 500mg)" class="input-style">
+                    <input type="text" id="brand-name" placeholder="Brand Name (e.g., Calpol)" class="input-style">
+                    <input type="text" id="salt-name" placeholder="Salt Name (e.g., Paracetamol)" class="input-style">
+                    <input type="number" id="unit-price" placeholder="Unit Price (Rs)" class="input-style">
+                    <input type="number" id="stock-count" placeholder="Stock Count (Tablets)" class="input-style">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Purchase Date</label>
+                        <input type="date" id="purchase-date" class="input-style">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Expiry Date</label>
+                        <input type="date" id="expiry-date" class="input-style">
+                    </div>
+                </div>
+                <button onclick="addDrugBatchHandler()" class="btn-primary w-full mt-6 py-2 text-white font-bold rounded-lg shadow-md">
+                    <span id="add-btn-text">Add Batch to Inventory</span>
+                </button>
+            </div>
+
+            <!-- Inventory List (Array Representation) -->
+            <div class="card">
+                <h2 class="text-2xl font-semibold mb-4 text-teal-700">Current Inventory (Array/List)</h2>
+                <div id="inventory-list" class="space-y-3 max-h-96 overflow-y-auto pr-2">
+                    <!-- Inventory items will be rendered here -->
+                    <p class="text-gray-500">Loading inventory...</p>
+                </div>
+            </div>
+
+            <!-- New: Customer History -->
+            <div class="card" id="customer-history-card">
+                <h2 class="text-2xl font-semibold mb-4 text-teal-700">Customer Purchase History (Array Operation)</h2>
+                <div class="flex space-x-2 mb-4">
+                    <input type="text" id="history-search-input" placeholder="Search by Customer Name or Phone Number" class="input-style flex-grow">
+                    <button onclick="searchCustomerHistory()" class="btn-primary px-4 py-2 text-white font-bold rounded-lg shadow-md">
+                        Search
+                    </button>
+                </div>
+                
+                <div id="history-results" class="space-y-3 max-h-80 overflow-y-auto pr-2">
+                    <p class="text-gray-500 text-center py-4">Enter customer name or phone to view past transactions.</p>
+                    <!-- History results will be rendered here -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 2. Billing Management (Right Column) -->
+        <div class="lg:col-span-1 space-y-8">
+            <div class="card sticky top-8">
+                <h2 class="text-2xl font-semibold mb-4 text-teal-700">Billing Counter</h2>
+
+                <!-- Add to Bill Form -->
+                <div class="mb-4 space-y-3">
+                    
+                    <!-- Search Input and Suggestions (New Search UI) -->
+                    <div class="relative">
+                        <input type="text" id="bill-drug-search" placeholder="Search Drug Name (Alphabetical Order)" class="input-style" oninput="filterDrugOptions()">
+                        <div id="drug-suggestions" class="bg-white border border-gray-300 rounded-lg max-h-40 overflow-y-auto hidden absolute w-full z-10 shadow-lg mt-1">
+                            <!-- Suggestions will appear here -->
+                        </div>
+                        <!-- Hidden field to store the selected drugName for consistency -->
+                        <input type="hidden" id="bill-drug-name">
+                    </div>
+
+                    <input type="number" id="bill-quantity" placeholder="Quantity" value="1" min="1" class="input-style">
+                    <button onclick="addToBill()" class="btn-primary w-full py-2 text-white font-bold rounded-lg shadow-md">
+                        Add to Cart
+                    </button>
+                </div>
+
+                <!-- Billing Cart (Stack Simulation) -->
+                <h3 class="text-xl font-medium mt-6 mb-3 border-t pt-3">Current Cart (Editable)</h3>
+                <div id="billing-cart" class="space-y-2 mb-4 min-h-[50px] bg-gray-50 p-2 rounded-lg">
+                    <p id="cart-empty-message" class="text-gray-400 text-center text-sm">Cart is empty.</p>
+                    <!-- Cart items will be rendered here -->
+                </div>
+
+                <div class="flex justify-between items-center text-lg font-bold mt-4 border-t pt-4">
+                    <span>Total Amount:</span>
+                    <span id="total-amount" class="text-2xl text-red-600">Rs 0.00</span>
+                </div>
+
+                <button onclick="removeFromBill()" class="bg-red-500 hover:bg-red-600 w-full mt-4 py-2 text-white font-bold rounded-lg shadow-md disabled:bg-red-300" id="remove-btn" disabled>
+                    Remove Last Item (Stack Pop)
+                </button>
+
+                <!-- Customer Details Input (New Section) -->
+                <h3 class="text-xl font-medium mt-6 mb-3 border-t pt-3">Customer Details</h3>
+                <div class="space-y-3 mb-6">
+                    <input type="text" id="customer-name" placeholder="Customer Name (Required)" class="input-style">
+                    <input type="text" id="customer-phone" placeholder="Phone Number (Required)" class="input-style">
+                    <input type="number" id="customer-age" placeholder="Age (Required)" min="1" max="150" class="input-style">
+                    <input type="text" id="doctor-name" placeholder="Doctor Name (Optional)" class="input-style">
+                </div>
+
+                <!-- Checkout -->
+                <h3 class="text-xl font-medium mt-6 mb-3 border-t pt-3">Payment</h3>
+                <select id="payment-method" class="input-style mb-4">
+                    <option value="Cash">Cash</option>
+                    <option value="Card">Card</option>
+                    <option value="Internet Banking">Internet Banking</option>
+                    <option value="Online Payment/UPI">Online Payment/UPI</option>
+                </select>
+                <button onclick="checkoutHandler()" class="bg-green-600 hover:bg-green-700 w-full py-3 text-white font-extrabold rounded-lg shadow-xl disabled:bg-green-300" id="checkout-btn" disabled>
+                    Complete Transaction & Update Stock
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message Modal -->
+    <div id="message-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center z-50" onclick="hideModal()">
+        <div class="card w-full max-w-sm" onclick="event.stopPropagation()">
+            <h3 class="text-xl font-bold text-teal-700 mb-4" id="modal-title"></h3>
+            <p id="modal-message" class="text-gray-600 mb-6"></p>
+            <button onclick="hideModal()" class="btn-primary w-full py-2 text-white font-bold rounded-lg">Close</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, query, onSnapshot, setDoc, updateDoc, addDoc, serverTimestamp, getDocs, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app, db, auth, userId = null;
+        let isDbConnected = false; // NEW FLAG: Tracks if Firebase connection is active
+        let inventoryList = []; // Array operation: Stores all drug documents
+        let billingStack = [];  // Stack operation: Stores items currently in the cart
+        let transactionHistory = []; // New: Array to store all transaction records
+
+        // --- Utility Functions ---
+
+        /** Shows the custom modal message box. */
+        window.showModal = (title, message) => {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-message').innerHTML = message;
+            document.getElementById('message-modal').classList.remove('hidden');
+        };
+
+        /** Hides the custom modal. */
+        window.hideModal = () => {
+            document.getElementById('message-modal').classList.add('hidden');
+        };
+
+        /** Formats a timestamp object into a readable date string. */
+        const formatDate = (timestamp) => {
+            if (!timestamp) return 'N/A';
+            // Handle both Firestore Timestamp objects and local Date objects
+            const date = timestamp.toDate ? timestamp.toDate() : (timestamp instanceof Date ? timestamp : new Date()); 
+            return date.toLocaleDateString('en-GB');
+        };
+
+        /** Calculates the total cost of the current items in the billing stack. */
+        const calculateTotal = () => {
+            const total = billingStack.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
+            document.getElementById('total-amount').innerText = `Rs ${total.toFixed(2)}`;
+            
+            const checkoutBtn = document.getElementById('checkout-btn');
+            const removeBtn = document.getElementById('remove-btn');
+            const cartEmptyMessage = document.getElementById('cart-empty-message');
+
+            if (checkoutBtn) {
+                checkoutBtn.disabled = total === 0;
+            }
+            if (removeBtn) {
+                removeBtn.disabled = billingStack.length === 0;
+            }
+            // FIX: Added null check for cartEmptyMessage to prevent the TypeError
+            if (cartEmptyMessage) {
+                cartEmptyMessage.classList.toggle('hidden', billingStack.length > 0);
+            }
+        };
+
+        // --- Firebase Initialization and Auth ---
+
+        const initFirebase = async () => {
+            try {
+                // FIX: Robust check for Firebase configuration availability
+                if (!firebaseConfig || Object.keys(firebaseConfig).length === 0 || !firebaseConfig.apiKey) {
+                    console.warn("Firebase configuration is missing or invalid. Switching to local (in-memory) mode.");
+                    document.getElementById('auth-status').innerText = "Running in LOCAL MODE (Database Unavailable). Stock/History is NOT persistent.";
+                    isDbConnected = false;
+                    
+                    // Initialize with sample data if in local mode, so user can test logic
+                    inventoryList = [
+                        { id: 'PARACETAMOL 500MG', brandName: 'CALPOL', saltName: 'PARACETAMOL', totalRemaining: 50, batches: [{ remainingStock: 50, unitPrice: 2.50, expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)) }] },
+                        { id: 'IBUPROFEN 400MG', brandName: 'IBUGESIC', saltName: 'IBUPROFEN', totalRemaining: 10, batches: [{ remainingStock: 10, unitPrice: 5.00, expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 2)) }] },
+                        { id: 'DICLOFENAC 100MG', brandName: 'VOLTAROL', saltName: 'DICLOFENAC', totalRemaining: 0, batches: [{ remainingStock: 0, unitPrice: 8.00, expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() - 1)) }] }, // Out of stock example
+                        { id: 'PARACETAMOL 650MG', brandName: 'DOLIPRANE', saltName: 'PARACETAMOL', totalRemaining: 30, batches: [{ remainingStock: 30, unitPrice: 3.00, expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)) }] }, // Substitute example
+                    ];
+                    renderInventoryList();
+                    return; // Skip Firebase setup
+                }
+                
+                // Proceed with Firebase setup (DB MODE)
+                setLogLevel('Debug');
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                isDbConnected = true; // Connection successful
+
+                // Sign in with custom token or anonymously
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('auth-status').innerText = `Authenticated User ID: ${userId}`;
+                        setupInventoryListener();
+                        setupTransactionListener();
+                    } else {
+                        console.error("User not signed in.");
+                        document.getElementById('auth-status').innerText = "Authentication failed. Cannot access database.";
+                        isDbConnected = false; // Fallback if auth fails
+                    }
+                });
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+                document.getElementById('auth-status').innerText = `Firebase Init Error: ${error.message}. Switching to local (in-memory) mode.`;
+                isDbConnected = false;
+            }
+        };
+
+        // --- Inventory Management (Array and Queue Logic) ---
+
+        /**
+         * Listens for real-time changes to the inventory (Array operation).
+         */
+        const setupInventoryListener = () => {
+            if (!db) return; 
+            const inventoryCollectionRef = collection(db, `artifacts/${appId}/public/data/inventory`);
+            const q = query(inventoryCollectionRef);
+
+            onSnapshot(q, (snapshot) => {
+                inventoryList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderInventoryList();
+            }, (error) => {
+                console.error("Error listening to inventory:", error);
+            });
+        };
+
+        /**
+         * Listens for real-time changes to transactions and stores them in an array.
+         */
+        const setupTransactionListener = () => {
+             if (!db) return;
+             const transactionsCollectionRef = collection(db, `artifacts/${appId}/public/data/transactions`);
+             const q = query(transactionsCollectionRef);
+
+            onSnapshot(q, (snapshot) => {
+                transactionHistory = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            }, (error) => {
+                console.error("Error listening to transactions:", error);
+            });
+        };
+
+
+        /**
+         * Adds a new batch of a drug to the inventory.
+         */
+        window.addDrugBatchHandler = async () => {
+            let drugName = document.getElementById('drug-name').value.trim();
+            const brandName = document.getElementById('brand-name').value.trim();
+            const saltName = document.getElementById('salt-name').value.trim();
+            const unitPrice = parseFloat(document.getElementById('unit-price').value);
+            const initialStock = parseInt(document.getElementById('stock-count').value);
+            const purchaseDateStr = document.getElementById('purchase-date').value;
+            const expiryDateStr = document.getElementById('expiry-date').value;
+
+            if (!drugName || !brandName || !saltName || isNaN(unitPrice) || isNaN(initialStock) || !purchaseDateStr || !expiryDateStr) {
+                showModal("Input Error", "Please fill in all fields correctly.");
+                return;
+            }
+            if (unitPrice <= 0 || initialStock <= 0) {
+                 showModal("Input Error", "Price and stock count must be positive.");
+                return;
+            }
+
+            // Sanitize drugName for document ID
+            drugName = drugName.replace(/\//g, '-').replace(/\s+/g, ' ').toUpperCase(); 
+            const sanitizedSaltName = saltName.replace(/\//g, '-').replace(/\s+/g, ' ').toUpperCase(); 
+
+            const purchaseDate = new Date(purchaseDateStr);
+            const expiryDate = new Date(expiryDateStr);
+
+            const newBatch = {
+                batchId: crypto.randomUUID(),
+                purchaseDate: purchaseDate,
+                expiryDate: expiryDate,
+                unitPrice: unitPrice,
+                initialStock: initialStock,
+                remainingStock: initialStock,
+            };
+
+            document.getElementById('add-btn-text').innerText = 'Adding...';
+
+            // --- LOCAL MODE: Array Update ---
+            if (!isDbConnected) {
+                let localDrug = inventoryList.find(d => d.id === drugName);
+                
+                if (localDrug) {
+                    localDrug.batches.push(newBatch);
+                    localDrug.batches.sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime());
+                    localDrug.totalRemaining += initialStock;
+                    showModal("Local Batch Updated", `New batch of <strong>${drugName} (${brandName})</strong> added successfully to IN-MEMORY inventory!`);
+                } else {
+                    localDrug = {
+                        id: drugName,
+                        brandName: brandName,
+                        saltName: sanitizedSaltName,
+                        batches: [newBatch],
+                        totalRemaining: initialStock,
+                    };
+                    inventoryList.push(localDrug);
+                    showModal("Local New Drug Added", `<strong>${drugName} (${brandName})</strong> added to IN-MEMORY inventory!`);
+                }
+                renderInventoryList(); 
+                document.getElementById('add-btn-text').innerText = 'Add Batch to Inventory';
+                document.getElementById('drug-name').value = '';
+                document.getElementById('brand-name').value = '';
+                document.getElementById('salt-name').value = '';
+                document.getElementById('unit-price').value = '';
+                document.getElementById('stock-count').value = '';
+                document.getElementById('purchase-date').value = '';
+                document.getElementById('expiry-date').value = '';
+                return;
+            }
+            // --- DATABASE MODE ---
+            
+            const drugRef = doc(db, `artifacts/${appId}/public/data/inventory`, drugName);
+            const docSnap = await getDoc(drugRef);
+
+            if (docSnap.exists()) {
+                const existingData = docSnap.data();
+                const existingBatches = existingData.batches || [];
+                
+                existingBatches.push(newBatch);
+                existingBatches.sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime());
+
+                await updateDoc(drugRef, {
+                    brandName: brandName, 
+                    saltName: sanitizedSaltName,
+                    batches: existingBatches,
+                    totalRemaining: existingData.totalRemaining + initialStock,
+                });
+                showModal("Batch Updated", `New batch of <strong>${drugName} (${brandName})</strong> added successfully!`);
+            } else {
+                await setDoc(drugRef, {
+                    brandName: brandName,
+                    saltName: sanitizedSaltName,
+                    batches: [newBatch],
+                    totalRemaining: initialStock,
+                });
+                showModal("New Drug Added", `<strong>${drugName} (${brandName})</strong> added to inventory!`);
+            }
+
+            document.getElementById('add-btn-text').innerText = 'Add Batch to Inventory';
+            document.getElementById('drug-name').value = '';
+            document.getElementById('brand-name').value = '';
+            document.getElementById('salt-name').value = '';
+            document.getElementById('unit-price').value = '';
+            document.getElementById('stock-count').value = '';
+            document.getElementById('purchase-date').value = '';
+            document.getElementById('expiry-date').value = '';
+        };
+
+        /** Renders the inventory list in the UI. (Array operation: iterating over the inventoryList array) */
+        const renderInventoryList = () => {
+            const listContainer = document.getElementById('inventory-list');
+            listContainer.innerHTML = ''; // Clear previous list
+
+            if (inventoryList.length === 0) {
+                listContainer.innerHTML = '<p class="text-center text-gray-500 py-4">Inventory is empty. Add a new batch above.</p>';
+                return;
+            }
+
+            inventoryList.forEach(drug => {
+                const isExpired = drug.batches.some(b => new Date(b.expiryDate).getTime() < new Date().getTime() && b.remainingStock > 0);
+                const isLowStock = drug.totalRemaining < 10;
+                let statusClass = '';
+                if (isExpired) {
+                    statusClass = 'expired';
+                } else if (isLowStock) {
+                    statusClass = 'low-stock';
+                }
+
+                const batchesHtml = drug.batches.map(b => {
+                    const expiryTime = new Date(b.expiryDate).getTime();
+                    const expiryStatus = expiryTime < new Date().getTime() ? ' (EXPIRED!)' : '';
+                    return `<li class="text-xs text-gray-600 ml-4">
+                        <span class="font-semibold">Batch:</span> Stock ${b.remainingStock}/${b.initialStock} | Pur. ${formatDate(b.purchaseDate)} | Exp. <span class="${expiryStatus ? 'text-red-600 font-bold' : ''}">${formatDate(b.expiryDate)}${expiryStatus}</span>
+                    </li>`;
+                }).join('');
+
+                const listItem = document.createElement('div');
+                listItem.className = `inventory-item card p-3 shadow-sm border ${statusClass ? statusClass : 'bg-white'}`;
+                listItem.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h4 class="text-lg font-bold text-teal-800">${drug.id} <span class="text-sm font-normal text-gray-500">(${drug.brandName})</span></h4>
+                            <p class="text-sm text-gray-700 mt-1">
+                                Salt: <span class="font-semibold">${drug.saltName || 'N/A'}</span>
+                            </p>
+                        </div>
+                        <div class="text-right">
+                            <div class="flex items-center space-x-2">
+                                <!-- Stock Adjustment Buttons -->
+                                <button onclick="updateStockQuantity('${drug.id}', -1)" class="stock-btn bg-red-500 hover:bg-red-600 w-8 h-8 flex items-center justify-center" title="Subtract 1 from stock (Oldest Batch)">
+                                    &minus;
+                                </button>
+                                <span class="text-xl font-extrabold ${isExpired ? 'text-red-700' : isLowStock ? 'text-yellow-700' : 'text-green-600'} w-16 text-center">
+                                    ${drug.totalRemaining}
+                                </span>
+                                <button onclick="updateStockQuantity('${drug.id}', 1)" class="stock-btn bg-green-500 hover:bg-green-600 w-8 h-8 flex items-center justify-center" title="Add 1 to stock (Newest Batch)">
+                                    &plus;
+                                </button>
+                            </div>
+                            <span class="text-xs text-gray-500 mt-1 block">Tablets remaining</span>
+                        </div>
+                    </div>
+                    <p class="text-sm font-medium mt-2">Batches (FEFO Order):</p>
+                    <ul class="list-disc list-inside space-y-1">${batchesHtml}</ul>
+                `;
+                listContainer.appendChild(listItem);
+            });
+        };
+        
+        /**
+         * Updates stock quantity using simple addition/subtraction, respecting FEFO logic.
+         */
+        window.updateStockQuantity = async (drugName, change) => {
+            const currentDrug = inventoryList.find(d => d.id === drugName);
+            if (!currentDrug) { showModal("Error", "Drug not found in inventory."); return; }
+            
+            let batches = currentDrug.batches;
+            let newTotalRemaining = currentDrug.totalRemaining + change;
+
+            if (newTotalRemaining < 0) {
+                showModal("Stock Error", `Cannot reduce stock for ${drugName}. Only ${currentDrug.totalRemaining} remaining.`);
+                return;
+            }
+
+            // Ensure batches are sorted by expiry (FEFO)
+            batches.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+
+            let updatedMessage = "";
+
+            if (change > 0) {
+                // ADDITION: Add stock to the LATEST expiring batch (last in the FEFO queue).
+                const lastBatchIndex = batches.length - 1;
+                if (lastBatchIndex >= 0) {
+                    batches[lastBatchIndex].remainingStock += change;
+                    updatedMessage = `Added ${change} tablet(s) to <strong>${drugName}</strong> (Newest Batch).`;
+                } else {
+                    showModal("Error", `Drug entry for ${drugName} is corrupt (no batches found).`);
+                    return;
+                }
+
+            } else if (change < 0) {
+                // SUBTRACTION: Subtract stock from the EARLIEST expiring batch (first in the FEFO queue).
+                let remainingToDeduct = Math.abs(change);
+                let batchIndex = 0;
+
+                while (remainingToDeduct > 0 && batchIndex < batches.length) {
+                    const batch = batches[batchIndex];
+                    const stockInBatch = batch.remainingStock;
+
+                    if (stockInBatch > 0) {
+                        const deduction = Math.min(remainingToDeduct, stockInBatch);
+                        batch.remainingStock -= deduction;
+                        remainingToDeduct -= deduction;
+                    }
+                    batchIndex++;
+                }
+                
+                batches = batches.filter(b => b.remainingStock > 0);
+                updatedMessage = `Removed ${Math.abs(change)} tablet(s) from <strong>${drugName}</strong> (Oldest Batch/Batches).`;
+            }
+            
+            // --- LOCAL MODE: Update local object and UI ---
+            if (!isDbConnected) {
+                currentDrug.batches = batches;
+                currentDrug.totalRemaining = newTotalRemaining;
+                renderInventoryList();
+                showModal("Local Stock Adjustment", updatedMessage);
+                return;
+            }
+            
+            // --- DATABASE MODE: Update Firestore ---
+            const drugRef = doc(db, `artifacts/${appId}/public/data/inventory`, drugName);
+            await updateDoc(drugRef, {
+                batches: batches,
+                totalRemaining: newTotalRemaining,
+            });
+            showModal("Stock Adjustment", updatedMessage);
+        };
+
+        // --- New Search/Selection Functions ---
+
+        /** Filters inventory list based on search input and renders suggestions alphabetically. */
+        window.filterDrugOptions = () => {
+            const searchTerm = document.getElementById('bill-drug-search').value.toLowerCase().trim();
+            const suggestionsContainer = document.getElementById('drug-suggestions');
+            const hiddenDrugName = document.getElementById('bill-drug-name');
+            suggestionsContainer.innerHTML = '';
+
+            if (searchTerm.length < 2) {
+                suggestionsContainer.classList.add('hidden');
+                hiddenDrugName.value = ''; // Clear selected drug if search is reset
+                return;
+            }
+
+            const filteredDrugs = inventoryList.filter(drug => 
+                drug.totalRemaining > 0 && 
+                (drug.id.toLowerCase().includes(searchTerm) || drug.brandName.toLowerCase().includes(searchTerm) || drug.saltName?.toLowerCase().includes(searchTerm))
+            );
+
+            filteredDrugs.sort((a, b) => a.id.localeCompare(b.id));
+
+            if (filteredDrugs.length === 0) {
+                suggestionsContainer.innerHTML = '<div class="p-2 text-gray-500 text-center">No matching drugs found.</div>';
+                suggestionsContainer.classList.remove('hidden');
+                return;
+            }
+
+            filteredDrugs.forEach(drug => {
+                const drugName = drug.id;
+                // Get price from the first available batch (FEFO)
+                const unitPrice = drug.batches.find(b => b.remainingStock > 0)?.unitPrice || 0; 
+                
+                const div = document.createElement('div');
+                div.className = 'suggestion-item';
+                div.innerHTML = `
+                    <span class="font-semibold">${drugName} (${drug.brandName})</span>
+                    <span class="float-right text-teal-600">Rs ${unitPrice.toFixed(2)} | Stock: ${drug.totalRemaining}</span>
+                    <span class="text-xs text-gray-500 block">Salt: ${drug.saltName || 'N/A'}</span>
+                `;
+                div.onclick = () => selectDrugSuggestion(drugName, unitPrice);
+                suggestionsContainer.appendChild(div);
+            });
+
+            suggestionsContainer.classList.remove('hidden');
+        };
+
+        /** Handles selection of a drug from the suggestion list. */
+        window.selectDrugSuggestion = (drugName, unitPrice) => {
+            document.getElementById('bill-drug-search').value = `${drugName}`;
+            document.getElementById('bill-drug-name').value = drugName;
+            document.getElementById('drug-suggestions').classList.add('hidden');
+        };
+
+
+        // --- Substitution Logic ---
+
+        /**
+         * Array Operation: Filters inventory to find substitutes based on salt name.
+         */
+        const getSubstituteSuggestions = (saltName, excludeDrugId) => {
+            if (!saltName) return [];
+            
+            // 1. Array Filter: Find drugs with the same salt that have stock and are not the original drug
+            const substitutes = inventoryList.filter(drug => 
+                drug.saltName === saltName && 
+                drug.id !== excludeDrugId && 
+                drug.totalRemaining > 0
+            );
+
+            // 2. Array Sort: Sort by price (cheapest first)
+            substitutes.sort((a, b) => (a.batches[0]?.unitPrice || 0) - (b.batches[0]?.unitPrice || 0));
+
+            return substitutes;
+        };
+        
+        /** Renders a modal with substitute options for out-of-stock drugs. */
+        window.renderSubstitutesModal = (originalDrugName, saltName, quantity, substitutes) => {
+            let message = `<p class="mb-4"><strong>${originalDrugName}</strong> is out of stock (required: ${quantity}).</p>`;
+            message += `<p class="mb-4">We found substitutes available with the same salt: <strong>${saltName}</strong>. Please select an option:</p>`;
+            
+            message += `<div class="space-y-3">${substitutes.map(sub => {
+                const price = sub.batches[0]?.unitPrice || 0;
+                const totalCost = (price * quantity).toFixed(2);
+                
+                // Calculate max available quantity
+                const maxQuantity = sub.totalRemaining;
+                const canFulfill = maxQuantity >= quantity;
+
+                const availableText = canFulfill
+                    ? `Available: ${maxQuantity}` 
+                    : `<span class="text-red-500 font-bold">Only ${maxQuantity} available</span>`;
+
+                return `
+                    <div class="p-3 border rounded-lg flex justify-between items-center bg-gray-50">
+                        <div>
+                            <p class="font-semibold text-teal-800">${sub.id} (${sub.brandName})</p>
+                            <p class="text-sm text-gray-600">Price: Rs ${price.toFixed(2)}/unit | ${availableText}</p>
+                        </div>
+                        <button onclick="selectSubstitute('${sub.id}', ${quantity}, ${maxQuantity})" 
+                                class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold disabled:bg-gray-400"
+                                ${maxQuantity < 1 ? 'disabled' : ''}
+                                title="${canFulfill ? 'Add to Cart' : 'Cannot Fulfill Full Quantity'}">
+                            ${canFulfill ? `Add ${quantity} (Rs ${totalCost})` : 'Limited Stock'}
+                        </button>
+                    </div>
+                `;
+            }).join('')}</div>`;
+
+            showModal("Substitution Suggested", message);
+        };
+        
+        /** Selects a substitute drug and adds it to the cart (called from the modal). */
+        window.selectSubstitute = (drugName, requestedQuantity, maxStock) => {
+            hideModal();
+            
+            // Check if the requested quantity can still be fulfilled (in case stock changed while modal was open)
+            if (maxStock < requestedQuantity) {
+                 const newQuantity = maxStock;
+                 if (newQuantity > 0) {
+                     const drug = inventoryList.find(d => d.id === drugName);
+                     const unitPrice = drug.batches.find(b => b.remainingStock > 0)?.unitPrice || 0;
+                     
+                     const newItem = {
+                        itemId: crypto.randomUUID(), 
+                        drugName,
+                        brandName: drug.brandName,
+                        quantity: newQuantity,
+                        unitPrice,
+                        subtotal: newQuantity * unitPrice
+                    };
+                    billingStack.push(newItem);
+                    renderBillingCart();
+                    calculateTotal();
+                    showModal("Partial Stock Added", `Only ${newQuantity} units of substitute <strong>${drugName}</strong> were available and added to the cart.`);
+                 } else {
+                    showModal("Error", "Selected substitute ran out of stock.");
+                 }
+                return;
+            }
+
+            const drug = inventoryList.find(d => d.id === drugName);
+            
+            if (drug && drug.totalRemaining >= requestedQuantity) {
+                const unitPrice = drug.batches.find(b => b.remainingStock > 0)?.unitPrice || 0;
+
+                const newItem = {
+                    itemId: crypto.randomUUID(), 
+                    drugName,
+                    brandName: drug.brandName,
+                    quantity: requestedQuantity,
+                    unitPrice,
+                    subtotal: requestedQuantity * unitPrice
+                };
+
+                billingStack.push(newItem);
+                renderBillingCart();
+                calculateTotal();
+                showModal("Item Added", `Successfully added ${requestedQuantity} units of substitute <strong>${drugName}</strong> to the cart.`);
+            } else {
+                 showModal("Error", "Selected substitute is no longer available in required quantity.");
+            }
+        };
+
+        // --- Billing Management (Stack Logic) ---
+
+        /** Adds a drug to the bill. (Stack Push operation) */
+        window.addToBill = () => {
+            const drugName = document.getElementById('bill-drug-name').value;
+            const quantity = parseInt(document.getElementById('bill-quantity').value);
+            
+            document.getElementById('bill-drug-search').value = '';
+            document.getElementById('bill-drug-name').value = '';
+
+            if (!drugName || isNaN(quantity) || quantity <= 0) {
+                showModal("Billing Error", "Please search, select a drug, and enter a valid quantity.");
+                return;
+            }
+
+            const drug = inventoryList.find(d => d.id === drugName);
+            if (!drug) {
+                showModal("Billing Error", "Drug not found in inventory.");
+                return;
+            }
+
+            if (quantity > drug.totalRemaining) {
+                // If out of stock, check for substitutes
+                
+                if (drug.saltName) {
+                    const substitutes = getSubstituteSuggestions(drug.saltName, drug.id);
+                    if (substitutes.length > 0) {
+                        renderSubstitutesModal(drug.id, drug.saltName, quantity, substitutes);
+                        return;
+                    }
+                }
+                
+                showModal("Stock Shortage", `Cannot add ${quantity}. Only ${drug.totalRemaining} tablets of ${drugName} remaining. No substitutes found with the same salt.`);
+                return;
+            }
+
+            const unitPrice = drug.batches.find(b => b.remainingStock > 0)?.unitPrice || 0;
+
+            const newItem = {
+                itemId: crypto.randomUUID(), 
+                drugName,
+                brandName: drug.brandName,
+                quantity,
+                unitPrice,
+                subtotal: quantity * unitPrice
+            };
+
+            billingStack.push(newItem);
+            renderBillingCart();
+            calculateTotal();
+
+            document.getElementById('bill-quantity').value = 1;
+        };
+        
+        /** Removes a specific item from the cart. */
+        window.deleteCartItem = (itemId) => {
+            const initialLength = billingStack.length;
+            billingStack = billingStack.filter(item => item.itemId !== itemId);
+            
+            if (billingStack.length < initialLength) {
+                renderBillingCart();
+                calculateTotal();
+            }
+        };
+
+        /** Edits the quantity of a specific cart item. */
+        window.editCartItem = (itemId, currentQuantity, maxStock) => {
+            const newQuantityStr = window.prompt(`Enter new quantity for this item (Max: ${maxStock}):`, currentQuantity);
+
+            if (newQuantityStr === null) {
+                return; // User cancelled
+            }
+            
+            const newQuantity = parseInt(newQuantityStr);
+
+            if (isNaN(newQuantity) || newQuantity <= 0) {
+                showModal("Edit Error", "Please enter a valid positive number for quantity.");
+                return;
+            }
+            
+            if (newQuantity > maxStock) {
+                showModal("Stock Error", `Cannot set quantity to ${newQuantity}. Only ${maxStock} tablets are currently available in inventory.`);
+                return;
+            }
+
+            const itemIndex = billingStack.findIndex(item => item.itemId === itemId);
+            
+            if (itemIndex > -1) {
+                const item = billingStack[itemIndex];
+                item.quantity = newQuantity;
+                item.subtotal = newQuantity * item.unitPrice;
+                renderBillingCart();
+                calculateTotal();
+                showModal("Cart Updated", `Quantity for ${item.drugName} updated to ${newQuantity}.`);
+            }
+        };
+
+
+        /** Removes the last item added to the bill. (Stack Pop operation) */
+        window.removeFromBill = () => {
+            if (billingStack.length === 0) return;
+
+            billingStack.pop();
+
+            renderBillingCart();
+            calculateTotal();
+        };
+
+        /** Renders the items currently in the billing stack. */
+        const renderBillingCart = () => {
+            const cartContainer = document.getElementById('billing-cart');
+            cartContainer.innerHTML = '';
+
+            if (billingStack.length === 0) {
+                cartContainer.innerHTML = '<p id="cart-empty-message" class="text-gray-400 text-center text-sm">Cart is empty.</p>';
+                return;
+            }
+            
+            billingStack.forEach((item, index) => {
+                const drug = inventoryList.find(d => d.id === item.drugName);
+                const maxStock = drug ? drug.totalRemaining + item.quantity : item.quantity;
+
+                const itemDiv = document.createElement('div');
+                itemDiv.className = `p-2 rounded-lg bg-white border shadow-sm`;
+                itemDiv.innerHTML = `
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="font-bold text-teal-700 truncate">${item.drugName}</span>
+                        <span class="text-lg font-extrabold text-red-600">Rs ${(item.subtotal).toFixed(2)}</span>
+                    </div>
+                    <div class="flex justify-between items-center text-sm text-gray-600">
+                        <span>${item.brandName} - Qty: ${item.quantity}</span>
+                        <div class="cart-item-actions flex space-x-2">
+                            <button onclick="editCartItem('${item.itemId}', ${item.quantity}, ${maxStock})" class="bg-blue-100 text-blue-800 hover:bg-blue-200">
+                                Edit
+                            </button>
+                            <button onclick="deleteCartItem('${item.itemId}')" class="bg-red-100 text-red-800 hover:bg-red-200">
+                                Remove
+                            </button>
+                        </div>
+                    </div>
+                `;
+                cartContainer.appendChild(itemDiv);
+            });
+        };
+
+        // --- Checkout and Inventory Update (Queue Logic Execution) ---
+
+        /** Completes the transaction and updates the inventory based on FEFO (Queue Logic). */
+        window.checkoutHandler = async () => {
+            if (billingStack.length === 0) {
+                showModal("Checkout Error", "The billing cart is empty.");
+                return;
+            }
+
+            const customerName = document.getElementById('customer-name').value.trim();
+            const customerPhone = document.getElementById('customer-phone').value.trim();
+            const customerAge = parseInt(document.getElementById('customer-age').value);
+            const doctorName = document.getElementById('doctor-name').value.trim();
+
+            if (!customerName || !customerPhone || isNaN(customerAge) || customerAge <= 0) {
+                showModal("Input Error", "Please enter valid Customer Name, Phone Number, and Age before completing the transaction.");
+                return;
+            }
+
+            document.getElementById('checkout-btn').innerText = 'Processing...';
+            document.getElementById('checkout-btn').disabled = true;
+
+            const updates = {};
+            let localInventory = isDbConnected ? null : JSON.parse(JSON.stringify(inventoryList)); // Deep copy for local simulation
+
+            // Step 1: Process stock deduction (FEFO Queue Logic)
+            for (const item of billingStack) {
+                const drugName = item.drugName;
+                let requiredQuantity = item.quantity;
+                let drug = isDbConnected ? inventoryList.find(d => d.id === drugName) : localInventory.find(d => d.id === drugName);
+
+                if (!drug) continue;
+
+                let currentBatches = isDbConnected && updates[drugName] ? updates[drugName].batches : [...drug.batches];
+                let newTotalRemaining = isDbConnected && updates[drugName] ? updates[drugName].totalRemaining : drug.totalRemaining;
+
+                currentBatches.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+
+                let batchIndex = 0;
+                while (requiredQuantity > 0 && batchIndex < currentBatches.length) {
+                    const batch = currentBatches[batchIndex];
+
+                    if (batch.remainingStock > 0) {
+                        const stockToDeduct = Math.min(requiredQuantity, batch.remainingStock);
+
+                        batch.remainingStock -= stockToDeduct;
+                        requiredQuantity -= stockToDeduct;
+                        newTotalRemaining -= stockToDeduct;
+                    }
+
+                    batchIndex++;
+                }
+
+                if (requiredQuantity > 0) {
+                    showModal("Critical Error", `Inventory shortage for ${drugName}. Transaction failed.`);
+                    document.getElementById('checkout-btn').innerText = 'Complete Transaction & Update Stock';
+                    document.getElementById('checkout-btn').disabled = false;
+                    return;
+                }
+                
+                // Prepare update object for DB or Local commit
+                const finalBatches = currentBatches.filter(b => b.remainingStock > 0);
+                
+                if (isDbConnected) {
+                    const drugRef = doc(db, `artifacts/${appId}/public/data/inventory`, drugName);
+                    updates[drugName] = { ref: drugRef, batches: finalBatches, totalRemaining: newTotalRemaining };
+                } else {
+                    drug.batches = finalBatches;
+                    drug.totalRemaining = newTotalRemaining;
+                }
+            }
+            
+            // Step 2 & 3: Commit Updates and Record Transaction
+            try {
+                const totalAmount = parseFloat(document.getElementById('total-amount').innerText.replace('Rs ', ''));
+                const paymentMethod = document.getElementById('payment-method').value;
+                const purchaseTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                const customerData = { name: customerName, phone: customerPhone, age: customerAge, doctor: doctorName || 'N/A' };
+                
+                if (isDbConnected) {
+                    // DATABASE COMMIT
+                    const commitPromises = Object.values(updates).map(update =>
+                        updateDoc(update.ref, { batches: update.batches, totalRemaining: update.totalRemaining })
+                    );
+                    await Promise.all(commitPromises);
+
+                    const transactionsRef = collection(db, `artifacts/${appId}/public/data/transactions`);
+                    await addDoc(transactionsRef, {
+                        items: billingStack, totalAmount: totalAmount, paymentMethod: paymentMethod, 
+                        customer: customerData, purchaseTime: purchaseTime, transactionDate: serverTimestamp(), processedBy: userId
+                    });
+                    
+                    showModal("Transaction Successful", `
+                        <p>Total: <strong>Rs ${totalAmount.toFixed(2)}</strong></p>
+                        <p>Customer: <strong>${customerName}</strong></p>
+                        <p class="mt-4 text-sm text-green-700 font-medium">Inventory updated (Database).</p>
+                    `);
+
+                } else {
+                    // LOCAL MODE COMMIT
+                    inventoryList = localInventory; // Commit local changes
+                    renderInventoryList();
+                    
+                    transactionHistory.push({
+                        id: crypto.randomUUID(),
+                        items: billingStack, totalAmount: totalAmount, paymentMethod: paymentMethod, 
+                        customer: customerData, purchaseTime: purchaseTime, transactionDate: new Date(), processedBy: 'LOCAL_USER'
+                    });
+
+                    showModal("Local Transaction Successful", `
+                        <p>Total: <strong>Rs ${totalAmount.toFixed(2)}</strong></p>
+                        <p>Customer: <strong>${customerName}</strong></p>
+                        <p class="mt-4 text-sm text-red-700 font-medium">Inventory updated (IN-MEMORY ONLY). This record will be lost upon refresh.</p>
+                    `);
+                }
+
+                // Step 4: Reset the UI
+                billingStack = [];
+                renderBillingCart();
+                calculateTotal();
+                document.getElementById('customer-name').value = '';
+                document.getElementById('customer-phone').value = '';
+                document.getElementById('customer-age').value = '';
+                document.getElementById('doctor-name').value = '';
+
+            } catch (error) {
+                console.error("Error during checkout:", error);
+                showModal("System Error", `Could not complete transaction. Check console for details.`);
+            } finally {
+                document.getElementById('checkout-btn').innerText = 'Complete Transaction & Update Stock';
+            }
+        };
+
+
+        // --- Customer History Functions (Array Operations) ---
+        
+        /** Searches the transaction history array for a matching customer. */
+        window.searchCustomerHistory = () => {
+            const searchTerm = document.getElementById('history-search-input').value.toLowerCase().trim();
+            const resultsContainer = document.getElementById('history-results');
+
+            if (!searchTerm) {
+                resultsContainer.innerHTML = '<p class="text-red-500 text-center py-4">Please enter a search term (Name or Phone Number).</p>';
+                return;
+            }
+
+            const filteredHistory = transactionHistory.filter(transaction => {
+                const customer = transaction.customer;
+                return (
+                    customer.name.toLowerCase().includes(searchTerm) ||
+                    customer.phone.includes(searchTerm)
+                );
+            });
+
+            filteredHistory.sort((a, b) => {
+                const dateA = a.transactionDate?.toMillis ? a.transactionDate.toMillis() : new Date(a.transactionDate).getTime();
+                const dateB = b.transactionDate?.toMillis ? b.transactionDate.toMillis() : new Date(b.transactionDate).getTime();
+                return dateB - dateA;
+            });
+            
+            renderCustomerHistory(filteredHistory);
+        };
+
+        /** Renders the filtered customer history results. */
+        const renderCustomerHistory = (results) => {
+            const resultsContainer = document.getElementById('history-results');
+            resultsContainer.innerHTML = '';
+
+            if (results.length === 0) {
+                resultsContainer.innerHTML = `<p class="text-gray-500 text-center py-4">No transactions found matching your search.</p>`;
+                return;
+            }
+
+            results.forEach(transaction => {
+                const card = document.createElement('div');
+                card.className = 'p-3 border border-gray-200 rounded-lg bg-white shadow-sm hover:shadow-md transition-shadow duration-200';
+                
+                const itemsList = transaction.items.map(item => 
+                    `<li class="text-xs text-gray-700">
+                        ${item.drugName} (x${item.quantity}) - Rs ${(item.subtotal).toFixed(2)}
+                    </li>`
+                ).join('');
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2 border-b pb-1">
+                        <span class="font-bold text-teal-800">
+                            ${transaction.customer.name} 
+                            <span class="text-xs text-gray-500 block">(${formatDate(transaction.transactionDate)} at ${transaction.purchaseTime})</span>
+                        </span>
+                        <span class="text-xl font-extrabold text-red-600">Rs ${transaction.totalAmount.toFixed(2)}</span>
+                    </div>
+                    <p class="text-sm font-semibold mb-1">Details:</p>
+                    <ul class="list-disc list-inside space-y-0.5 ml-2">${itemsList}</ul>
+                    <div class="text-xs text-gray-500 mt-2 pt-2 border-t">
+                        Phone: ${transaction.customer.phone} | Doctor: ${transaction.customer.doctor} | Paid by: ${transaction.paymentMethod}
+                    </div>
+                `;
+                resultsContainer.appendChild(card);
+            });
+        };
+
+
+        // Initialize the application on load
+        window.onload = initFirebase;
+    </script>
+</body>
+</html>
